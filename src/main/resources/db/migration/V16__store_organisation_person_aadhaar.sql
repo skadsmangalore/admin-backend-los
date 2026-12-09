@@ -1,0 +1,15 @@
+-- The API now stores full organisation-person Aadhaar numbers as plain text,
+-- consistent with the existing LOS_CUSTOMERS.AADHAAR field. API responses stay masked.
+-- Retain the historical V15 ciphertext columns and values; existing ciphertext
+-- cannot be converted without the old encryption key.
+ALTER TABLE LOS_CUSTOMER_KEY_PERSON ADD (AADHAAR VARCHAR2(12));
+ALTER TABLE LOS_CUSTOMER_BENEFICIAL_OWNER ADD (AADHAAR VARCHAR2(12));
+
+ALTER TABLE LOS_CUSTOMER_KEY_PERSON ADD CONSTRAINT CK_CKP_AADHAAR_FULL
+  CHECK (AADHAAR IS NULL OR (AADHAAR_LAST4 IS NOT NULL
+    AND REGEXP_LIKE(AADHAAR, '^[0-9]{12}$')
+    AND AADHAAR_LAST4 = SUBSTR(AADHAAR, 9, 4)));
+ALTER TABLE LOS_CUSTOMER_BENEFICIAL_OWNER ADD CONSTRAINT CK_CBO_AADHAAR_FULL
+  CHECK (AADHAAR IS NULL OR (AADHAAR_LAST4 IS NOT NULL
+    AND REGEXP_LIKE(AADHAAR, '^[0-9]{12}$')
+    AND AADHAAR_LAST4 = SUBSTR(AADHAAR, 9, 4)));

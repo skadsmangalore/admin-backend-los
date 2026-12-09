@@ -1,0 +1,54 @@
+{
+  "type": "Organisation",
+  "status": "Active",
+  "source": "Branch",
+  "registeredBranch": "Puttur",
+  "name": "Postman Test Organisation",
+  "dob": "2010-01-15",
+  "pan": "AAAAA0000A",
+  "aadhaar": "N/A",
+  "mobile": "9000000001",
+  "email": "postman-org@example.com",
+  "currentAddress": {
+    "type": "Current", "line1": "12 Test Road", "city": "Mangaluru",
+    "district": "Dakshina Kannada", "state": "Karnataka", "country": "India", "pincode": "575001"
+  },
+  "permanentAddress": {
+    "type": "Permanent", "line1": "12 Test Road", "city": "Mangaluru",
+    "district": "Dakshina Kannada", "state": "Karnataka", "country": "India", "pincode": "575001"
+  },
+  "employment": { "type": "Business", "employerOrBusinessName": "Postman Test Organisation" },
+  "financial": { "monthlyNetIncome": 0, "otherMonthlyIncome": 0 },
+  "organisation": {
+    "entityName": "Postman Test Organisation",
+    "primaryContactName": "Test Contact", "primaryContactDesignation": "Manager",
+    "tradeName": "Postman Test Trading", "constitution": "Private Limited",
+    "mcaRegistrationNo": "123456789012345678901",
+    "industryType": "IT / Software", "subIndustry": "Software Services",
+    "productsServices": "Software", "operatingLocations": "Mangaluru",
+    "businessDescription": "Organisation profile test",
+    "yearsInBusiness": 10, "numberOfEmployees": 25,
+    "annualTurnover": 5000000, "annualRevenue": 4500000, "annualProfit": 750000,
+    "netWorth": 2000000, "existingDebt": 100000,
+    "countryOfIncorporation": "India", "stateOfRegistration": "Karnataka",
+    "gstin": "29AAAAA0000A1Z5",
+    "keyPersons": [{
+      "name": "Test Director", "role": "Director", "designation": "Managing Director",
+      "pan": "BBBBB1111B", "aadhaar": "111122223333", "dob": "1985-05-10",
+      "gender": "Male", "nationality": "Indian", "address": "Mangaluru",
+      "mobile": "9000000002", "email": "postman-director@example.com",
+      "din": "01234567", "ownershipPercentage": 30.5, "dateOfAppointment": "2020-01-01"
+    }],
+    "beneficialOwners": [{
+      "name": "Test Owner", "panOrId": "CCCCC2222C", "aadhaar": "444455556666",
+      "dob": "1987-03-15", "gender": "Female", "nationality": "Indian", "address": "Mangaluru",
+      "mobile": "9000000003", "email": "postman-owner@example.com",
+      "sharePercentage": 40, "controlPercentage": 50, "natureOfControl": "Direct",
+      "cersaiRegistrationNo": "CERSAI123456"
+    }],
+    "authorisedSignatory": "Yes"
+  },
+  "accountDetails": { "branchName": "Puttur", "branchId": "BR001", "ifscCode": "ABCD0123456" },
+  "eSignStatus": "Not Started",
+  "locationVerification": { "verified": false }
+}

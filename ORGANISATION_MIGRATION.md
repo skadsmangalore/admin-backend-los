@@ -1,0 +1,12 @@
+# Organisation import and KYC migration
+
+There are two separate import paths.
+
+1. **CSV Import** (Onboarding Requests) creates a new organisation and new key-person, beneficial-owner and authorised-signatory IDs. All are linked to the newly allocated customer ID. Full Aadhaar for each person must be present in the CSV; old `existingCustomerId` values are not reused because they can identify a different person in another database. The imported organisation starts **Pending**. CSV does not contain documents or OTP/photo evidence, even if its `kycStatus` column says Verified.
+2. **KYC package** (Customer Details) transfers one organisation with its people, KYC cases, consent, successful OTP/face records, audit history, document metadata and document bytes. Export from the source organisation's profile, then use **Import KYC package** on the destination customer list. A Verified status is accepted only when a verified KYC case and its requirements are present. Pending records remain Pending and unfinished provider sessions are not carried over.
+
+Both package routes require an administrator JWT. Configure the same secret of at least 32 characters as `KYC_MIGRATION_SECRET` on the source and destination backends before exporting/importing; an unsigned or altered package is rejected. The package is an unencrypted ZIP containing full Aadhaar and document files: transfer and store it securely, then remove copies that are no longer needed. The source backend must be able to read its document storage, and the destination backend must be able to write its document storage. Packages are limited to 100 MB. A package does not create linked individual customers; any `existingCustomerId` link on a person is cleared to avoid pointing at the wrong person in a different database. Organisation-to-person and KYC-subject links are remapped to new IDs.
+
+Camera photos saved as customer documents are copied with their bytes. Provider-specific external `evidenceObjectId` and CKYC raw-response references remain references; if another system owns those objects, arrange access to it separately.
+
+When the destination already has the organisation PAN with the same source customer ID, package import reports `alreadyPresent` and makes no changes. A different existing customer with that PAN is rejected. An old CSV export without full person Aadhaar or document/eKYC evidence cannot by itself restore a Verified case; re-export a KYC package from the original system while its database and document storage are available.

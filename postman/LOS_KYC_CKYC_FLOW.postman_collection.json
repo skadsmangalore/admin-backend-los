@@ -1,0 +1,732 @@
+{
+  "info": {
+    "_postman_id": "91462065-0644-4f46-a217-8d6841c00001",
+    "name": "LOS - KYC, CKYC and eKYC Flow",
+    "description": "Import this collection with the LOS Develop environment. Run Admin Sign In first. For each customer, load the current case or create one HYBRID case. Get CKYC is optional and stores the number when available. Complete both Manual KYC and Aadhaar eKYC, then approve directly.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "00 - Authentication",
+      "item": [
+        {
+          "name": "Admin Sign In",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Sign in succeeded', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('adminToken', body.token);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/admin/signin",
+            "description": "Authenticates an administrator and automatically saves the JWT in adminToken."
+          }
+        },
+        {
+          "name": "Verify Admin Token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/test/whoami",
+            "description": "Confirms that the current adminToken is accepted by the API."
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - KYC Case",
+      "item": [
+        {
+          "name": "Get Current KYC Case",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Current-case response is valid', function () { pm.expect([200, 404]).to.include(pm.response.code); });",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('caseId', body.caseId);",
+                  "  pm.environment.set('caseVersion', String(body.version));",
+                  "  if (body.subjects && body.subjects.length) pm.environment.set('subjectId', body.subjects[0].subjectId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/customers/{{customerId}}/kyc/cases/current",
+            "description": "Run first for a selected customer. If it returns 200, reuse the saved caseId. If it returns 404, run Create HYBRID KYC Case."
+          }
+        },
+        {
+          "name": "Create HYBRID KYC Case",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('KYC case created', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('caseId', body.caseId);",
+                  "  pm.environment.set('caseVersion', String(body.version));",
+                  "  if (body.subjects && body.subjects.length) pm.environment.set('subjectId', body.subjects[0].subjectId);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"verificationMode\": \"HYBRID\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/customers/{{customerId}}/kyc/cases",
+            "description": "Run only when Get Current KYC Case returned 404. A second active case returns 409."
+          }
+        },
+        {
+          "name": "Get KYC Case Details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Case loaded', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('caseVersion', String(body.version));",
+                  "  if (body.subjects && body.subjects.length) pm.environment.set('subjectId', body.subjects[0].subjectId);",
+                  "  console.log('KYC status:', body.status);",
+                  "  console.log('Completed via:', body.completedVia);",
+                  "  console.log('Missing requirements:', body.missingRequirements);",
+                  "  console.log('CKYC:', body.subjects && body.subjects[0] ? body.subjects[0].maskedCkycNumber : null);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}",
+            "description": "Refresh this response after every CKYC, document, OTP, face, submit, approve, or reject operation."
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 - Get CKYC (Optional Lookup)",
+      "description": "Run this folder when the manager clicks Get CKYC. CKYC may be blank. Manual/eKYC remains required for a HYBRID case.",
+      "item": [
+        {
+          "name": "1 - Capture CKYC Search Consent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Search consent captured', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.environment.set('ckycSearchConsentId', pm.response.json().consentId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"consentType\": \"CKYC_SEARCH\",\n  \"consentTextVersion\": \"1.0\",\n  \"granted\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/consents"
+          }
+        },
+        {
+          "name": "2 - Search CKYC by PAN",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('ckycRecordId', body.transactionId);",
+                  "  if (body.maskedValue) pm.environment.set('maskedCkycNumber', body.maskedValue); else pm.environment.unset('maskedCkycNumber');",
+                  "  console.log('CKYC search status:', body.status);",
+                  "}",
+                  "pm.test('CKYC search returned or provider is unavailable', function () { pm.expect([200, 502, 503]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"consentId\": \"{{ckycSearchConsentId}}\",\n  \"idType\": \"PAN\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/ckyc/search",
+            "description": "The backend reads the PAN from the customer. If CKYC is not found or unavailable, leave the number blank and continue with Manual KYC or Aadhaar eKYC."
+          }
+        },
+        {
+          "name": "3 - Capture CKYC Download Consent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Download consent captured', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.environment.set('ckycDownloadConsentId', pm.response.json().consentId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"consentType\": \"CKYC_DOWNLOAD\",\n  \"consentTextVersion\": \"1.0\",\n  \"granted\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/consents",
+            "description": "Run only when CKYC search returned a record/number."
+          }
+        },
+        {
+          "name": "4 - Download and Match CKYC",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  if (body.maskedValue) pm.environment.set('maskedCkycNumber', body.maskedValue);",
+                  "  console.log('CKYC match status:', body.status);",
+                  "}",
+                  "pm.test('CKYC download returned or provider is unavailable', function () { pm.expect([200, 409, 502, 503]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"consentId\": \"{{ckycDownloadConsentId}}\",\n  \"ckycRecordId\": \"{{ckycRecordId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/ckyc/download",
+            "description": "Run only after a successful CKYC search. CKYC does not replace manual/eKYC verification for HYBRID cases."
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 - Manual KYC",
+      "description": "Complete all mandatory documents. Aadhaar eKYC must also be completed before submission.",
+      "item": [
+        {
+          "name": "List Subject Documents",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Documents loaded', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const docs = pm.response.json();",
+                  "  if (docs.length) pm.environment.set('documentId', docs[0].documentId || docs[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/subjects/{{subjectId}}/documents"
+          }
+        },
+        {
+          "name": "Upload Document",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Document uploaded', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('documentId', body.documentId || body.id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "type",
+                  "value": "{{docType}}",
+                  "type": "text"
+                },
+                {
+                  "key": "reference",
+                  "value": "{{docReference}}",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/subjects/{{subjectId}}/documents",
+            "description": "In Postman, click the file value and select a local PNG/PDF before sending. Repeat for every mandatory document type."
+          }
+        },
+        {
+          "name": "Verify Document",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Verified\",\n  \"remarks\": \"Document details matched\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/subjects/{{subjectId}}/documents/{{documentId}}/review"
+          }
+        },
+        {
+          "name": "Reject Document",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"Rejected\",\n  \"remarks\": \"Document is unclear\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/subjects/{{subjectId}}/documents/{{documentId}}/review"
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 - Aadhaar eKYC",
+      "description": "Requires an authorised Aadhaar provider. Complete OTP verification and face matching. Manual document KYC must also be completed before submission.",
+      "item": [
+        {
+          "name": "1 - Capture Aadhaar OTP Consent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('OTP consent captured', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.environment.set('aadhaarConsentId', pm.response.json().consentId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"consentType\": \"AADHAAR_OTP\",\n  \"consentTextVersion\": \"1.0\",\n  \"granted\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/consents"
+          }
+        },
+        {
+          "name": "2 - Request Aadhaar OTP",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.environment.set('aadhaarTransactionId', pm.response.json().transactionId);",
+                  "pm.test('OTP requested or provider unavailable', function () { pm.expect([200, 502, 503]).to.include(pm.response.code); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"consentId\": \"{{aadhaarConsentId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/aadhaar/otp/request"
+          }
+        },
+        {
+          "name": "3 - Verify Aadhaar OTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"transactionId\": \"{{aadhaarTransactionId}}\",\n  \"otp\": \"{{otp}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/aadhaar/otp/verify",
+            "description": "Use the real OTP from the authorised provider. Never save OTP values in source control or logs."
+          }
+        },
+        {
+          "name": "4 - Capture Face Consent",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Face consent captured', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) pm.environment.set('faceConsentId', pm.response.json().consentId);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"consentType\": \"FACE_CAPTURE\",\n  \"consentTextVersion\": \"1.0\",\n  \"granted\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/consents"
+          }
+        },
+        {
+          "name": "5 - Create Face Session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectId\": \"{{subjectId}}\",\n  \"consentId\": \"{{faceConsentId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/face/session"
+          }
+        },
+        {
+          "name": "6 - Get Face Status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/face/status?subjectId={{subjectId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 - Approval and Decision",
+      "item": [
+        {
+          "name": "1 - Refresh Case Before Approval",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Case loaded', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('caseVersion', String(body.version));",
+                  "  console.log('Completed via:', body.completedVia);",
+                  "  console.log('Missing requirements:', body.missingRequirements);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}"
+          }
+        },
+        {
+          "name": "2 - Optional Submit for Separate Review",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('KYC submitted', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('caseVersion', String(body.version));",
+                  "  pm.expect(body.status).to.eql('IN_REVIEW');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/submit?expectedVersion={{caseVersion}}",
+            "description": "Optional compatibility step only. The required frontend flow can skip this request and call Approve directly from PENDING."
+          }
+        },
+        {
+          "name": "3A - Approve KYC Directly",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('KYC approved', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  const body = pm.response.json();",
+                  "  pm.environment.set('caseVersion', String(body.version));",
+                  "  pm.expect(body.status).to.eql('VERIFIED');",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"expectedVersion\": {{caseVersion}},\n  \"accountNumber\": \"{{accountNumber}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/approve",
+            "description": "Requires all manual documents, Aadhaar OTP, face verification, and accountNumber. It accepts PENDING or IN_REVIEW, approves KYC, provisions portal access, and sends the 30-minute password-setup email to LOS_CUSTOMERS.EMAIL. Run this OR Reject KYC, not both."
+          }
+        },
+        {
+          "name": "3B - Reject KYC",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reasonCode\": \"DOCUMENT_MISMATCH\",\n  \"reason\": \"Submitted information does not match\",\n  \"expectedVersion\": {{caseVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}/reject",
+            "description": "Run this OR Approve KYC, not both."
+          }
+        },
+        {
+          "name": "4 - Verify Final Case",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/kyc/cases/{{caseId}}"
+          }
+        }
+      ]
+    }
+  ]
+}
